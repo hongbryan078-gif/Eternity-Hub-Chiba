@@ -7,7 +7,7 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 local HUB_URL = "https://raw.githubusercontent.com/hongbryan078-gif/Eternity-Hub-Chiba/main/eternity.lua"
-local BACKEND_URL = "https://script.google.com/macros/s/AKfycbwmS4yppM4I1oNOCBRZVjK-TJNqkrdQb-KH6_LTmO5rP2Oo0ErNJ4buCmwjT33Qr3vz/exec"
+local BACKEND_URL = "https://script.google.com/macros/s/AKfycbxZgvprcJwdnr_iLxcZTDXnayJ-FpOlMWCjeRLvZpyNx8lH6hiO9w-UbRn9X7d74j1z/exec"
 local KEY_FILE = "eternity_key.txt"
 
 local function urlEncode(str)
