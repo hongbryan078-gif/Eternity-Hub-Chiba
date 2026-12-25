@@ -7,7 +7,7 @@ local HUB_URL = "https://raw.githubusercontent.com/hongbryan078-gif/Eternity-Hub
 local BACKEND_URL = "https://eternity-auth.hongbryan078.workers.dev"
 
 -- 👇 PUT YOUR LINKVERTISE LINK HERE (https://link-to.net/...)
-local LINKVERTISE_LINK = "https://link-to.net/PASTE_YOUR_REAL_LINK_HERE"
+local LINKVERTISE_LINK = "https://link-center.net/11514165/PQb3RFY7LfY8"
 
 local KEY_FILE = "eternity_key.txt"
 -- ==========================================
