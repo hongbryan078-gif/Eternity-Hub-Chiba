@@ -2,15 +2,19 @@ local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
--- ================= CONFIG =================
 local HUB_URL = "https://raw.githubusercontent.com/hongbryan078-gif/Eternity-Hub-Chiba/main/eternity.lua"
 local BACKEND_URL = "https://eternity-auth.hongbryan078.workers.dev"
-
--- 👇 PUT YOUR LINKVERTISE LINK HERE (https://link-to.net/...)
 local LINKVERTISE_LINK = "https://link-center.net/11514165/PQb3RFY7LfY8"
 
 local KEY_FILE = "eternity_key.txt"
--- ==========================================
+
+-- Safe URL encoder (HttpService:UrlEncode does NOT exist in Roblox)
+local function urlEncode(str)
+    str = tostring(str)
+    return (str:gsub("([^%w%-_%.~])", function(c)
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
 
 local function getHWID()
     if syn and syn.get_hwid then return syn.get_hwid() end
@@ -37,46 +41,52 @@ local function LoadSavedKey()
 end
 
 local function HttpGet(url)
-    local function tryDecode(str)
-        if type(str) ~= "string" or str == "" then return nil end
+    local headers = {
+        ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        ["Accept"] = "application/json"
+    }
+
+    local function decode(body)
+        if type(body) ~= "string" or body == "" then return nil end
         local ok, data = pcall(function()
-            return HttpService:JSONDecode(str)
+            return HttpService:JSONDecode(body)
         end)
         if ok then return data end
-        warn("[Eternity] JSON decode failed: " .. tostring(str))
+        warn("[Eternity] JSON decode failed: " .. tostring(body))
         return nil
     end
 
-    -- 1. Executor request() (most reliable)
     if request then
         local ok, res = pcall(function()
-            return request({ Url = url, Method = "GET" })
+            return request({ Url = url, Method = "GET", Headers = headers })
         end)
         if ok and res and res.Body then
-            return tryDecode(res.Body)
+            local d = decode(res.Body)
+            if d then return d end
         end
     end
 
-    -- 2. syn.request fallback
     if syn and syn.request then
         local ok, res = pcall(function()
-            return syn.request({ Url = url, Method = "GET" })
+            return syn.request({ Url = url, Method = "GET", Headers = headers })
         end)
         if ok and res and res.Body then
-            return tryDecode(res.Body)
+            local d = decode(res.Body)
+            if d then return d end
         end
     end
 
-    -- 3. game:HttpGet fallback (NO second argument)
-    local ok, res = pcall(function()
+    local ok, body = pcall(function()
         return game:HttpGet(url)
     end)
     if ok then
-        return tryDecode(res)
+        local d = decode(body)
+        if d then return d end
     else
-        warn("[Eternity] game:HttpGet failed: " .. tostring(res))
-        return nil
+        warn("[Eternity] game:HttpGet failed: " .. tostring(body))
     end
+
+    return nil
 end
 
 local function RunHub()
@@ -92,13 +102,13 @@ local function RunHub()
     end
 end
 
--- ================= AUTO LOGIN =================
+-- Auto-login with saved key
 local saved = LoadSavedKey()
 if saved and saved ~= "" then
     local hwid = getHWID()
     local url = BACKEND_URL
-        .. "/api/validate?key=" .. HttpService:UrlEncode(saved)
-        .. "&hwid=" .. HttpService:UrlEncode(hwid)
+        .. "/api/validate?key=" .. urlEncode(saved)
+        .. "&hwid=" .. urlEncode(hwid)
     local data = HttpGet(url)
     if data and data.ok then
         RunHub()
@@ -106,7 +116,7 @@ if saved and saved ~= "" then
     end
 end
 
--- ================= KEY GATE UI =================
+-- Key UI
 local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
 local gui = Instance.new("ScreenGui")
 gui.Name = "EternityKeyGate"
@@ -114,9 +124,7 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 
-local okParent = pcall(function()
-    gui.Parent = parentGui
-end)
+local okParent = pcall(function() gui.Parent = parentGui end)
 if not okParent or not gui.Parent then
     gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 end
@@ -231,9 +239,7 @@ local function setStatus(txt, color)
 end
 
 CopyBtn.MouseButton1Click:Connect(function()
-    if setclipboard then
-        pcall(setclipboard, LINKVERTISE_LINK)
-    end
+    if setclipboard then pcall(setclipboard, LINKVERTISE_LINK) end
     setStatus("Link copied! Finish ad, copy key, paste below.", Color3.fromRGB(92, 162, 255))
     Input:CaptureFocus()
 end)
@@ -250,8 +256,8 @@ ManualBtn.MouseButton1Click:Connect(function()
     task.spawn(function()
         local hwid = getHWID()
         local url = BACKEND_URL
-            .. "/api/validate?key=" .. HttpService:UrlEncode(key)
-            .. "&hwid=" .. HttpService:UrlEncode(hwid)
+            .. "/api/validate?key=" .. urlEncode(key)
+            .. "&hwid=" .. urlEncode(hwid)
 
         local data = HttpGet(url)
 
