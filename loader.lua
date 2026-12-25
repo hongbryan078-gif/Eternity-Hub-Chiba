@@ -1,7 +1,3 @@
--- ================= USER SETTINGS =================
-local script_key = ""
--- =================================================
-
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
@@ -64,82 +60,50 @@ local function HttpGetRaw(url)
     return nil
 end
 
-local function HttpGetJSON(url)
-    local body = HttpGetRaw(url)
-    if not body or body == "" then return nil end
-    local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
-    return ok and data or nil
-end
-
-local function ValidateKey(key)
+local function RunHub(key)
     local hwid = getHWID()
     local executor = getExecutor()
     local url = BACKEND_URL
-        .. "?route=validate&key=" .. urlEncode(key)
+        .. "?key=" .. urlEncode(key)
         .. "&hwid=" .. urlEncode(hwid)
         .. "&executor=" .. urlEncode(executor)
-    return HttpGetJSON(url)
-end
-
-local function RunHub(key)
-    local hwid = getHWID()
-    local url = BACKEND_URL
-        .. "?route=getscript&key=" .. urlEncode(key)
-        .. "&hwid=" .. urlEncode(hwid)
 
     local src = HttpGetRaw(url)
     if not src or src == "" then
-        warn("[Eternity] Failed to download hub script")
-        return false, "Failed to download script"
+        return false, "Failed to connect to server"
     end
 
-    if src:sub(1, 1) == "{" or src:find("Invalid key") or src:find("Key locked")
-        or src:find("Key expired") or src:find("Missing key") or src:find("Wrong admin") then
-        warn("[Eternity] Auth/script error: " .. src)
-        return false, "Google returned error: " .. src:sub(1, 80)
+    if src:sub(1, 1) == "{" then
+        return false, "Server returned JSON instead of script"
+    end
+
+    if src:find("Invalid key") or src:find("Key locked") or src:find("Key expired")
+        or src:find("Missing key") or src:find("Wrong admin") or src:find("Error decoding") then
+        return false, src
     end
 
     local fn, err = loadstring(src)
     if not fn then
-        warn("[Eternity] loadstring error: " .. tostring(err))
-        return false, "Lua compile error"
+        return false, "Compile error: " .. tostring(err)
     end
 
     local ok, runErr = pcall(fn)
     if not ok then
-        warn("[Eternity] runtime error: " .. tostring(runErr))
         return false, "Runtime error: " .. tostring(runErr)
     end
+
     return true
 end
 
--- 1. script_key at top
-if script_key and script_key ~= "" then
-    local data = ValidateKey(script_key)
-    if data and data.ok then
-        local ok = RunHub(script_key)
-        if ok then
-            SaveKey(script_key)
-            return
-        end
-    end
-end
-
--- 2. Auto-login with saved key
+-- Auto-login with saved key
 local saved = LoadSavedKey()
 if saved and saved ~= "" then
-    local data = ValidateKey(saved)
-    if data and data.ok then
-        local ok = RunHub(saved)
-        if ok then
-            return
-        else
-            if delfile then pcall(delfile, KEY_FILE) end
-        end
-    end
+    local ok = RunHub(saved)
+    if ok then return end
+    if delfile then pcall(delfile, KEY_FILE) end
 end
 
--- 3. Key Gate UI
+-- Popup UI
 local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
 local gui = Instance.new("ScreenGui")
 gui.Name = "EternityKeyGate"
@@ -179,23 +143,25 @@ Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = Frame
 
 local Status = Instance.new("TextLabel")
-Status.Size = UDim2.new(1, -32, 0, 18)
+Status.Size = UDim2.new(1, -32, 0, 36)
 Status.Position = UDim2.new(0, 16, 0, 40)
 Status.BackgroundTransparency = 1
 Status.Text = "Open a Discord ticket to buy a key."
 Status.Font = Enum.Font.Gotham
 Status.TextSize = 11
 Status.TextColor3 = Color3.fromRGB(140, 140, 152)
+Status.TextWrapped = true
 Status.TextXAlignment = Enum.TextXAlignment.Left
+Status.TextYAlignment = Enum.TextYAlignment.Top
 Status.Parent = Frame
 
 local HwidBtn = Instance.new("TextButton")
-HwidBtn.Size = UDim2.new(1, -32, 0, 34)
-HwidBtn.Position = UDim2.new(0, 16, 0, 66)
+HwidBtn.Size = UDim2.new(1, -32, 0, 30)
+HwidBtn.Position = UDim2.new(0, 16, 0, 78)
 HwidBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
 HwidBtn.BorderSizePixel = 0
 HwidBtn.Font = Enum.Font.GothamBold
-HwidBtn.TextSize = 13
+HwidBtn.TextSize = 12
 HwidBtn.TextColor3 = Color3.fromRGB(238, 238, 242)
 HwidBtn.Text = "Copy My HWID (Send in Discord Ticket)"
 HwidBtn.Parent = Frame
@@ -204,8 +170,8 @@ hCorner.CornerRadius = UDim.new(0, 8)
 hCorner.Parent = HwidBtn
 
 local Input = Instance.new("TextBox")
-Input.Size = UDim2.new(1, -32, 0, 34)
-Input.Position = UDim2.new(0, 16, 0, 110)
+Input.Size = UDim2.new(1, -32, 0, 32)
+Input.Position = UDim2.new(0, 16, 0, 116)
 Input.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
 Input.BorderSizePixel = 0
 Input.Font = Enum.Font.GothamMedium
@@ -220,14 +186,9 @@ local iCorner = Instance.new("UICorner")
 iCorner.CornerRadius = UDim.new(0, 8)
 iCorner.Parent = Input
 
-local iStroke = Instance.new("UIStroke")
-iStroke.Color = Color3.fromRGB(42, 42, 48)
-iStroke.Thickness = 1
-iStroke.Parent = Input
-
 local ManualBtn = Instance.new("TextButton")
-ManualBtn.Size = UDim2.new(1, -32, 0, 34)
-ManualBtn.Position = UDim2.new(0, 16, 0, 154)
+ManualBtn.Size = UDim2.new(1, -32, 0, 32)
+ManualBtn.Position = UDim2.new(0, 16, 0, 156)
 ManualBtn.BackgroundColor3 = Color3.fromRGB(88, 220, 150)
 ManualBtn.BorderSizePixel = 0
 ManualBtn.Font = Enum.Font.GothamBold
@@ -267,21 +228,16 @@ ManualBtn.MouseButton1Click:Connect(function()
         setStatus("Paste a key first.", Color3.fromRGB(255, 100, 100))
         return
     end
-    setStatus("Validating key...", Color3.fromRGB(140, 140, 152))
+
+    setStatus("Validating & loading hub...", Color3.fromRGB(140, 140, 152))
+
     task.spawn(function()
-        local data = ValidateKey(key)
-        if data and data.ok then
-            setStatus("Valid! Loading Eternity Hub...", Color3.fromRGB(88, 220, 150))
-            task.wait(0.3)
-            local ok, err = RunHub(key)
-            if ok then
-                SaveKey(key)
-                gui:Destroy()
-            else
-                setStatus(err or "Hub failed to load", Color3.fromRGB(255, 100, 100))
-            end
+        local ok, err = RunHub(key)
+        if ok then
+            SaveKey(key)
+            gui:Destroy()
         else
-            setStatus((data and data.error) or "Connection error", Color3.fromRGB(255, 100, 100))
+            setStatus(err or "Failed to load", Color3.fromRGB(255, 100, 100))
         end
     end)
 end)
