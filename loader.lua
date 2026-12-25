@@ -1,5 +1,5 @@
 -- ================= USER SETTINGS =================
-local script_key = "" -- leave empty to use popup, or paste a key here
+local script_key = ""
 -- =================================================
 
 local Players = game:GetService("Players")
@@ -41,9 +41,7 @@ end
 local function LoadSavedKey()
     if isfile and readfile and isfile(KEY_FILE) then
         local ok, key = pcall(readfile, KEY_FILE)
-        if ok and type(key) == "string" then
-            return key:gsub("%s+", "")
-        end
+        if ok and type(key) == "string" then return key:gsub("%s+", "") end
     end
     return nil
 end
@@ -53,21 +51,15 @@ local function HttpGetRaw(url)
         local ok, res = pcall(function()
             return request({ Url = url, Method = "GET" })
         end)
-        if ok and res and type(res.Body) == "string" then
-            return res.Body
-        end
+        if ok and res and type(res.Body) == "string" then return res.Body end
     end
     if syn and syn.request then
         local ok, res = pcall(function()
             return syn.request({ Url = url, Method = "GET" })
         end)
-        if ok and res and type(res.Body) == "string" then
-            return res.Body
-        end
+        if ok and res and type(res.Body) == "string" then return res.Body end
     end
-    local ok, body = pcall(function()
-        return game:HttpGet(url)
-    end)
+    local ok, body = pcall(function() return game:HttpGet(url) end)
     if ok and type(body) == "string" then return body end
     return nil
 end
@@ -75,9 +67,7 @@ end
 local function HttpGetJSON(url)
     local body = HttpGetRaw(url)
     if not body or body == "" then return nil end
-    local ok, data = pcall(function()
-        return HttpService:JSONDecode(body)
-    end)
+    local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
     return ok and data or nil
 end
 
@@ -100,33 +90,38 @@ local function RunHub(key)
     local src = HttpGetRaw(url)
     if not src or src == "" then
         warn("[Eternity] Failed to download hub script")
-        return
+        return false, "Failed to download script"
     end
 
-    if src:find("Invalid key")
-        or src:find("Key locked")
-        or src:find("Key expired")
-        or src:find("Missing key")
-        or src:find("Wrong admin") then
-        warn("[Eternity] Auth error: " .. src)
-        return
+    if src:sub(1, 1) == "{" or src:find("Invalid key") or src:find("Key locked")
+        or src:find("Key expired") or src:find("Missing key") or src:find("Wrong admin") then
+        warn("[Eternity] Auth/script error: " .. src)
+        return false, "Google returned error: " .. src:sub(1, 80)
     end
 
     local fn, err = loadstring(src)
     if not fn then
         warn("[Eternity] loadstring error: " .. tostring(err))
-        return
+        return false, "Lua compile error"
     end
-    fn()
+
+    local ok, runErr = pcall(fn)
+    if not ok then
+        warn("[Eternity] runtime error: " .. tostring(runErr))
+        return false, "Runtime error: " .. tostring(runErr)
+    end
+    return true
 end
 
--- 1. If script_key is set at top
+-- 1. script_key at top
 if script_key and script_key ~= "" then
     local data = ValidateKey(script_key)
     if data and data.ok then
-        SaveKey(script_key)
-        RunHub(script_key)
-        return
+        local ok = RunHub(script_key)
+        if ok then
+            SaveKey(script_key)
+            return
+        end
     end
 end
 
@@ -135,8 +130,12 @@ local saved = LoadSavedKey()
 if saved and saved ~= "" then
     local data = ValidateKey(saved)
     if data and data.ok then
-        RunHub(saved)
-        return
+        local ok = RunHub(saved)
+        if ok then
+            return
+        else
+            if delfile then pcall(delfile, KEY_FILE) end
+        end
     end
 end
 
@@ -148,9 +147,7 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 local okParent = pcall(function() gui.Parent = parentGui end)
-if not okParent or not gui.Parent then
-    gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+if not okParent or not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
 local Frame = Instance.new("Frame")
 Frame.Size = UDim2.new(0, 380, 0, 240)
@@ -274,11 +271,15 @@ ManualBtn.MouseButton1Click:Connect(function()
     task.spawn(function()
         local data = ValidateKey(key)
         if data and data.ok then
-            SaveKey(key)
             setStatus("Valid! Loading Eternity Hub...", Color3.fromRGB(88, 220, 150))
-            task.wait(0.5)
-            gui:Destroy()
-            RunHub(key)
+            task.wait(0.3)
+            local ok, err = RunHub(key)
+            if ok then
+                SaveKey(key)
+                gui:Destroy()
+            else
+                setStatus(err or "Hub failed to load", Color3.fromRGB(255, 100, 100))
+            end
         else
             setStatus((data and data.error) or "Connection error", Color3.fromRGB(255, 100, 100))
         end
