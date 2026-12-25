@@ -1,14 +1,15 @@
+-- ================= USER SETTINGS =================
+local script_key = "" -- 👈 PUT KEY HERE, OR LEAVE EMPTY TO USE POPUP
+-- =================================================
+
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
 local HUB_URL = "https://raw.githubusercontent.com/hongbryan078-gif/Eternity-Hub-Chiba/main/eternity.lua"
-local BACKEND_URL = "https://script.google.com/macros/s/AKfycbxQnewMY1ma1Uj5dGV8uhJtE-CbWpeogD95fKJuC6IhShCALiV7olbYT33YKlCreqeL/exec"
-local LINKVERTISE_LINK = "https://link-center.net/11514165/PQb3RFY7LfY8"
-
+local BACKEND_URL = "https://script.google.com/macros/s/AKfycbwmS4yppM4I1oNOCBRZVjK-TJNqkrdQb-KH6_LTmO5rP2Oo0ErNJ4buCmwjT33Qr3vz/exec"
 local KEY_FILE = "eternity_key.txt"
 
--- Safe URL encoder (HttpService:UrlEncode does NOT exist in Roblox)
 local function urlEncode(str)
     str = tostring(str)
     return (str:gsub("([^%w%-_%.~])", function(c)
@@ -26,6 +27,14 @@ local function getHWID()
     return ok and id or "unknown_pc"
 end
 
+local function getExecutor()
+    if identifyexecutor then
+        local ok, name = pcall(identifyexecutor)
+        if ok and name then return tostring(name) end
+    end
+    return "Unknown"
+end
+
 local function SaveKey(key)
     if writefile then pcall(writefile, KEY_FILE, key) end
 end
@@ -33,59 +42,26 @@ end
 local function LoadSavedKey()
     if isfile and readfile and isfile(KEY_FILE) then
         local ok, key = pcall(readfile, KEY_FILE)
-        if ok and type(key) == "string" then
-            return key:gsub("%s+", "")
-        end
+        if ok and type(key) == "string" then return key:gsub("%s+", "") end
     end
     return nil
 end
 
 local function HttpGet(url)
-    local headers = {
-        ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        ["Accept"] = "application/json"
-    }
-
     local function decode(body)
         if type(body) ~= "string" or body == "" then return nil end
-        local ok, data = pcall(function()
-            return HttpService:JSONDecode(body)
-        end)
-        if ok then return data end
-        warn("[Eternity] JSON decode failed: " .. tostring(body))
-        return nil
+        local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
+        return ok and data or nil
     end
-
     if request then
-        local ok, res = pcall(function()
-            return request({ Url = url, Method = "GET", Headers = headers })
-        end)
+        local ok, res = pcall(function() return request({ Url = url, Method = "GET" }) end)
         if ok and res and res.Body then
             local d = decode(res.Body)
             if d then return d end
         end
     end
-
-    if syn and syn.request then
-        local ok, res = pcall(function()
-            return syn.request({ Url = url, Method = "GET", Headers = headers })
-        end)
-        if ok and res and res.Body then
-            local d = decode(res.Body)
-            if d then return d end
-        end
-    end
-
-    local ok, body = pcall(function()
-        return game:HttpGet(url)
-    end)
-    if ok then
-        local d = decode(body)
-        if d then return d end
-    else
-        warn("[Eternity] game:HttpGet failed: " .. tostring(body))
-    end
-
+    local ok, body = pcall(function() return game:HttpGet(url) end)
+    if ok then return decode(body) end
     return nil
 end
 
@@ -97,41 +73,52 @@ local function RunHub()
         assert(fn, "loadstring failed: " .. tostring(compileErr))
         fn()
     end)
-    if not ok then
-        warn("[Eternity] Hub load error: " .. tostring(err))
+    if not ok then warn("[Eternity] Hub load error: " .. tostring(err)) end
+end
+
+local function ValidateKey(key)
+    local hwid = getHWID()
+    local executor = getExecutor()
+    local url = BACKEND_URL
+        .. "?route=validate&key=" .. urlEncode(key)
+        .. "&hwid=" .. urlEncode(hwid)
+        .. "&executor=" .. urlEncode(executor)
+    return HttpGet(url)
+end
+
+-- 1. If script_key is filled in at top, validate it
+if script_key and script_key ~= "" then
+    local data = ValidateKey(script_key)
+    if data and data.ok then
+        SaveKey(script_key)
+        RunHub()
+        return
     end
 end
 
--- Auto-login with saved key
+-- 2. Auto-login with saved key
 local saved = LoadSavedKey()
 if saved and saved ~= "" then
-    local hwid = getHWID()
-    local url = BACKEND_URL
-        .. "/api/validate?key=" .. urlEncode(saved)
-        .. "&hwid=" .. urlEncode(hwid)
-    local data = HttpGet(url)
+    local data = ValidateKey(saved)
     if data and data.ok then
         RunHub()
         return
     end
 end
 
--- Key UI
+-- 3. Popup UI (only if no valid script_key / saved key)
 local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
 local gui = Instance.new("ScreenGui")
 gui.Name = "EternityKeyGate"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
-
 local okParent = pcall(function() gui.Parent = parentGui end)
-if not okParent or not gui.Parent then
-    gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+if not okParent or not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
 
 local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 380, 0, 235)
-Frame.Position = UDim2.new(0.5, -190, 0.5, -117)
+Frame.Size = UDim2.new(0, 380, 0, 240)
+Frame.Position = UDim2.new(0.5, -190, 0.5, -120)
 Frame.BackgroundColor3 = Color3.fromRGB(17, 17, 19)
 Frame.BorderSizePixel = 0
 Frame.Active = true
@@ -151,7 +138,7 @@ local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, -32, 0, 28)
 Title.Position = UDim2.new(0, 16, 0, 12)
 Title.BackgroundTransparency = 1
-Title.Text = "ETERNITY - GET 24H KEY"
+Title.Text = "ETERNITY - ACTIVATE KEY"
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 14
 Title.TextColor3 = Color3.fromRGB(238, 238, 242)
@@ -162,42 +149,40 @@ local Status = Instance.new("TextLabel")
 Status.Size = UDim2.new(1, -32, 0, 18)
 Status.Position = UDim2.new(0, 16, 0, 40)
 Status.BackgroundTransparency = 1
-Status.Text = "Step 1: Copy link, finish ad, copy key from page."
+Status.Text = "Open a Discord ticket to buy a key."
 Status.Font = Enum.Font.Gotham
 Status.TextSize = 11
 Status.TextColor3 = Color3.fromRGB(140, 140, 152)
 Status.TextXAlignment = Enum.TextXAlignment.Left
 Status.Parent = Frame
 
-local CopyBtn = Instance.new("TextButton")
-CopyBtn.Size = UDim2.new(1, -32, 0, 34)
-CopyBtn.Position = UDim2.new(0, 16, 0, 66)
-CopyBtn.BackgroundColor3 = Color3.fromRGB(92, 162, 255)
-CopyBtn.BorderSizePixel = 0
-CopyBtn.Font = Enum.Font.GothamBold
-CopyBtn.TextSize = 13
-CopyBtn.TextColor3 = Color3.new(1, 1, 1)
-CopyBtn.Text = "Copy Linkvertise Ad Link"
-CopyBtn.Parent = Frame
-
-local cCorner = Instance.new("UICorner")
-cCorner.CornerRadius = UDim.new(0, 8)
-cCorner.Parent = CopyBtn
+local HwidBtn = Instance.new("TextButton")
+HwidBtn.Size = UDim2.new(1, -32, 0, 34)
+HwidBtn.Position = UDim2.new(0, 16, 0, 66)
+HwidBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+HwidBtn.BorderSizePixel = 0
+HwidBtn.Font = Enum.Font.GothamBold
+HwidBtn.TextSize = 13
+HwidBtn.TextColor3 = Color3.fromRGB(238, 238, 242)
+HwidBtn.Text = "Copy My HWID (Send in Discord Ticket)"
+HwidBtn.Parent = Frame
+local hCorner = Instance.new("UICorner")
+hCorner.CornerRadius = UDim.new(0, 8)
+hCorner.Parent = HwidBtn
 
 local Input = Instance.new("TextBox")
 Input.Size = UDim2.new(1, -32, 0, 34)
-Input.Position = UDim2.new(0, 16, 0, 108)
+Input.Position = UDim2.new(0, 16, 0, 110)
 Input.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
 Input.BorderSizePixel = 0
 Input.Font = Enum.Font.GothamMedium
 Input.TextSize = 12
 Input.TextColor3 = Color3.fromRGB(238, 238, 242)
-Input.PlaceholderText = "Paste key here (ETRN-...)"
+Input.PlaceholderText = "Paste your key here (ETRN-...)"
 Input.PlaceholderColor3 = Color3.fromRGB(90, 90, 100)
 Input.Text = ""
 Input.ClearTextOnFocus = false
 Input.Parent = Frame
-
 local iCorner = Instance.new("UICorner")
 iCorner.CornerRadius = UDim.new(0, 8)
 iCorner.Parent = Input
@@ -209,24 +194,23 @@ iStroke.Parent = Input
 
 local ManualBtn = Instance.new("TextButton")
 ManualBtn.Size = UDim2.new(1, -32, 0, 34)
-ManualBtn.Position = UDim2.new(0, 16, 0, 150)
+ManualBtn.Position = UDim2.new(0, 16, 0, 154)
 ManualBtn.BackgroundColor3 = Color3.fromRGB(88, 220, 150)
 ManualBtn.BorderSizePixel = 0
 ManualBtn.Font = Enum.Font.GothamBold
 ManualBtn.TextSize = 13
 ManualBtn.TextColor3 = Color3.fromRGB(17, 17, 19)
-ManualBtn.Text = "Validate Key & Load Hub"
+ManualBtn.Text = "Activate Key & Load Hub"
 ManualBtn.Parent = Frame
-
 local mCorner = Instance.new("UICorner")
 mCorner.CornerRadius = UDim.new(0, 8)
 mCorner.Parent = ManualBtn
 
 local BottomHint = Instance.new("TextLabel")
 BottomHint.Size = UDim2.new(1, -32, 0, 16)
-BottomHint.Position = UDim2.new(0, 16, 0, 192)
+BottomHint.Position = UDim2.new(0, 16, 0, 196)
 BottomHint.BackgroundTransparency = 1
-BottomHint.Text = "Key expires after 24h and locks to your PC."
+BottomHint.Text = "Key locks to this PC automatically on first use."
 BottomHint.Font = Enum.Font.Gotham
 BottomHint.TextSize = 10
 BottomHint.TextColor3 = Color3.fromRGB(110, 110, 120)
@@ -238,10 +222,10 @@ local function setStatus(txt, color)
     Status.TextColor3 = color or Color3.fromRGB(140, 140, 152)
 end
 
-CopyBtn.MouseButton1Click:Connect(function()
-    if setclipboard then pcall(setclipboard, LINKVERTISE_LINK) end
-    setStatus("Link copied! Finish ad, copy key, paste below.", Color3.fromRGB(92, 162, 255))
-    Input:CaptureFocus()
+HwidBtn.MouseButton1Click:Connect(function()
+    local hwid = getHWID()
+    if setclipboard then pcall(setclipboard, hwid) end
+    setStatus("HWID copied! Paste it in Discord ticket.", Color3.fromRGB(92, 162, 255))
 end)
 
 ManualBtn.MouseButton1Click:Connect(function()
@@ -250,17 +234,9 @@ ManualBtn.MouseButton1Click:Connect(function()
         setStatus("Paste a key first.", Color3.fromRGB(255, 100, 100))
         return
     end
-
     setStatus("Validating key...", Color3.fromRGB(140, 140, 152))
-
     task.spawn(function()
-        local hwid = getHWID()
-        local url = BACKEND_URL
-            .. "/api/validate?key=" .. urlEncode(key)
-            .. "&hwid=" .. urlEncode(hwid)
-
-        local data = HttpGet(url)
-
+        local data = ValidateKey(key)
         if data and data.ok then
             SaveKey(key)
             setStatus("Valid! Loading Eternity Hub...", Color3.fromRGB(88, 220, 150))
@@ -268,14 +244,7 @@ ManualBtn.MouseButton1Click:Connect(function()
             gui:Destroy()
             RunHub()
         else
-            local err = (data and data.error) or "HTTP error - check console"
-            setStatus(err, Color3.fromRGB(255, 100, 100))
+            setStatus((data and data.error) or "Connection error", Color3.fromRGB(255, 100, 100))
         end
     end)
-end)
-
-Input.FocusLost:Connect(function(enterPressed)
-    if enterPressed then
-        ManualBtn:Fire("MouseButton1Click")
-    end
 end)
