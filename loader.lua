@@ -1,12 +1,11 @@
 -- ================= USER SETTINGS =================
-local script_key = "" -- 👈 PUT KEY HERE, OR LEAVE EMPTY TO USE POPUP
+local script_key = "" -- leave empty to use popup, or paste a key here
 -- =================================================
 
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
-local HUB_URL = "https://raw.githubusercontent.com/hongbryan078-gif/Eternity-Hub-Chiba/main/eternity.lua"
 local BACKEND_URL = "https://script.google.com/macros/s/AKfycbxZgvprcJwdnr_iLxcZTDXnayJ-FpOlMWCjeRLvZpyNx8lH6hiO9w-UbRn9X7d74j1z/exec"
 local KEY_FILE = "eternity_key.txt"
 
@@ -42,38 +41,44 @@ end
 local function LoadSavedKey()
     if isfile and readfile and isfile(KEY_FILE) then
         local ok, key = pcall(readfile, KEY_FILE)
-        if ok and type(key) == "string" then return key:gsub("%s+", "") end
-    end
-    return nil
-end
-
-local function HttpGet(url)
-    local function decode(body)
-        if type(body) ~= "string" or body == "" then return nil end
-        local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
-        return ok and data or nil
-    end
-    if request then
-        local ok, res = pcall(function() return request({ Url = url, Method = "GET" }) end)
-        if ok and res and res.Body then
-            local d = decode(res.Body)
-            if d then return d end
+        if ok and type(key) == "string" then
+            return key:gsub("%s+", "")
         end
     end
-    local ok, body = pcall(function() return game:HttpGet(url) end)
-    if ok then return decode(body) end
     return nil
 end
 
-local function RunHub()
-    local ok, err = pcall(function()
-        local src = game:HttpGet(HUB_URL .. "?t=" .. os.time())
-        assert(type(src) == "string" and #src > 0, "Empty hub source")
-        local fn, compileErr = loadstring(src)
-        assert(fn, "loadstring failed: " .. tostring(compileErr))
-        fn()
+local function HttpGetRaw(url)
+    if request then
+        local ok, res = pcall(function()
+            return request({ Url = url, Method = "GET" })
+        end)
+        if ok and res and type(res.Body) == "string" then
+            return res.Body
+        end
+    end
+    if syn and syn.request then
+        local ok, res = pcall(function()
+            return syn.request({ Url = url, Method = "GET" })
+        end)
+        if ok and res and type(res.Body) == "string" then
+            return res.Body
+        end
+    end
+    local ok, body = pcall(function()
+        return game:HttpGet(url)
     end)
-    if not ok then warn("[Eternity] Hub load error: " .. tostring(err)) end
+    if ok and type(body) == "string" then return body end
+    return nil
+end
+
+local function HttpGetJSON(url)
+    local body = HttpGetRaw(url)
+    if not body or body == "" then return nil end
+    local ok, data = pcall(function()
+        return HttpService:JSONDecode(body)
+    end)
+    return ok and data or nil
 end
 
 local function ValidateKey(key)
@@ -83,15 +88,44 @@ local function ValidateKey(key)
         .. "?route=validate&key=" .. urlEncode(key)
         .. "&hwid=" .. urlEncode(hwid)
         .. "&executor=" .. urlEncode(executor)
-    return HttpGet(url)
+    return HttpGetJSON(url)
 end
 
--- 1. If script_key is filled in at top, validate it
+local function RunHub(key)
+    local hwid = getHWID()
+    local url = BACKEND_URL
+        .. "?route=getscript&key=" .. urlEncode(key)
+        .. "&hwid=" .. urlEncode(hwid)
+
+    local src = HttpGetRaw(url)
+    if not src or src == "" then
+        warn("[Eternity] Failed to download hub script")
+        return
+    end
+
+    if src:find("Invalid key")
+        or src:find("Key locked")
+        or src:find("Key expired")
+        or src:find("Missing key")
+        or src:find("Wrong admin") then
+        warn("[Eternity] Auth error: " .. src)
+        return
+    end
+
+    local fn, err = loadstring(src)
+    if not fn then
+        warn("[Eternity] loadstring error: " .. tostring(err))
+        return
+    end
+    fn()
+end
+
+-- 1. If script_key is set at top
 if script_key and script_key ~= "" then
     local data = ValidateKey(script_key)
     if data and data.ok then
         SaveKey(script_key)
-        RunHub()
+        RunHub(script_key)
         return
     end
 end
@@ -101,12 +135,12 @@ local saved = LoadSavedKey()
 if saved and saved ~= "" then
     local data = ValidateKey(saved)
     if data and data.ok then
-        RunHub()
+        RunHub(saved)
         return
     end
 end
 
--- 3. Popup UI (only if no valid script_key / saved key)
+-- 3. Key Gate UI
 local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
 local gui = Instance.new("ScreenGui")
 gui.Name = "EternityKeyGate"
@@ -114,7 +148,9 @@ gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.DisplayOrder = 1000
 local okParent = pcall(function() gui.Parent = parentGui end)
-if not okParent or not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+if not okParent or not gui.Parent then
+    gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
 
 local Frame = Instance.new("Frame")
 Frame.Size = UDim2.new(0, 380, 0, 240)
@@ -242,7 +278,7 @@ ManualBtn.MouseButton1Click:Connect(function()
             setStatus("Valid! Loading Eternity Hub...", Color3.fromRGB(88, 220, 150))
             task.wait(0.5)
             gui:Destroy()
-            RunHub()
+            RunHub(key)
         else
             setStatus((data and data.error) or "Connection error", Color3.fromRGB(255, 100, 100))
         end
