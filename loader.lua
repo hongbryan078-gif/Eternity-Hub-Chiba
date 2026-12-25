@@ -6,7 +6,7 @@ local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 
-local BACKEND_URL = "https://script.google.com/macros/s/AKfycbxZgvprcJwdnr_iLxcZTDXnayJ-FpOlMWCjeRLvZpyNx8lH6hiO9w-UbRn9X7d74j1z/exec"
+local BACKEND_URL = "https://script.google.com/macros/s/AKfycbwWH1B0VpVH270Q6PrG5wMJlnVbU1YZx81G9Cisvy8UPkdbaM-L_Kmv2zSVFjlz1t5o/exec"
 local KEY_FILE = "eternity_key.txt"
 
 local function urlEncode(str)
