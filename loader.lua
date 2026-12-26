@@ -159,7 +159,6 @@ if saved and saved ~= "" then
         ShowUnsupported(err)
         return
     end
-    -- If key invalid/expired/locked, fall through to UI
 end
 
 -- 3. Key Gate UI
